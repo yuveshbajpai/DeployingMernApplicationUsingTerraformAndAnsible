@@ -1,98 +1,260 @@
-# Travel Memory
+# Deploying a MERN Application on Microsoft Azure Using Terraform and Ansible
 
-`.env` file to work with the backend after creating a database in mongodb (see `backend/.env.example`):
+This project demonstrates how I deployed a MERN (MongoDB, Express.js, React.js, Node.js) application on Microsoft Azure using Terraform and Ansible.
 
+The main goal was to automate the infrastructure setup and application deployment instead of configuring everything manually.
+
+I used Terraform to create the Azure infrastructure and Ansible to configure the virtual machines, install the required software, secure MongoDB, and deploy the frontend and backend.
+
+## Project Architecture
+
+The application is deployed across two Azure virtual machines:
+
+- **Web VM:** Hosts the React frontend, Node.js backend, and Nginx.
+- **Database VM:** Hosts MongoDB in a private subnet and is not directly exposed to the internet.
+
+```mermaid
+flowchart TD
+    A[User / Browser] --> B[Azure Public IP]
+    B --> C[Nginx on Web VM]
+    C --> D[React Frontend]
+    C --> E[Node.js / Express Backend]
+    E -->|Private Network| F[MongoDB on Database VM]
+
+    G[Terraform] --> H[Azure Infrastructure]
+    I[Ansible] --> J[Web VM Configuration]
+    I --> K[Database VM Configuration]
 ```
-MONGO_URI='ENTER_YOUR_URL'
-PORT=3001
-# Frontend origins allowed to call the API (comma separated)
-CORS_ORIGIN=http://localhost:3000
-# Optional
-UPLOAD_DIR=uploads
-MAX_UPLOAD_MB=5
-TRUST_PROXY=0
+
+## Technologies Used
+
+| Area | Technologies |
+|---|---|
+| Cloud | Microsoft Azure |
+| Infrastructure as Code | Terraform |
+| Configuration Management | Ansible |
+| Frontend | React.js |
+| Backend | Node.js, Express.js |
+| Database | MongoDB |
+| Web Server | Nginx |
+| Operating System | Ubuntu 22.04 LTS |
+| Version Control | Git, GitHub |
+
+## Azure Infrastructure
+
+I created the infrastructure using Terraform.
+
+The deployment includes:
+
+- Azure Resource Group
+- Virtual Network and separate subnets
+- Linux Virtual Machines for the web and database tiers
+- Network Security Groups
+- Public IP for the web VM
+- Private communication between the application and database VMs
+- NAT Gateway for outbound connectivity from the private subnet
+
+The database VM does not have a public IP. Database access is restricted to the application network.
+
+## Project Structure
+
+```text
+DeployingMernApplicationUsingTerraformAndAnsible/
+│
+├── ansible/
+│   ├── group_vars/
+│   │   ├── all.yml
+│   │   └── database.yml
+│   ├── playbooks/
+│   │   ├── setup-web.yml
+│   │   ├── setup-database.yml
+│   │   ├── configure-mongodb-users.yml
+│   │   ├── secure-mongodb.yml
+│   │   ├── deploy-backend.yml
+│   │   └── deploy-frontend.yml
+│   ├── inventory.ini
+│   └── ansible.cfg
+│
+├── terraform/
+│   ├── main.tf
+│   ├── provider.tf
+│   ├── variables.tf
+│   ├── networking.tf
+│   ├── security.tf
+│   ├── compute.tf
+│   └── outputs.tf
+│
+├── backend/
+├── frontend/
+├── .gitignore
+└── README.md
 ```
 
-Data format to be added (dates are `YYYY-MM-DD`):
+## Deployment Steps
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/yuveshbajpai/DeployingMernApplicationUsingTerraformAndAnsible.git
+
+cd DeployingMernApplicationUsingTerraformAndAnsible
+```
+
+### 2. Provision Azure infrastructure using Terraform
+
+Navigate to the Terraform directory:
+
+```bash
+cd terraform
+```
+
+Initialize Terraform:
+
+```bash
+terraform init
+```
+
+Validate the configuration:
+
+```bash
+terraform validate
+```
+
+Review the infrastructure plan:
+
+```bash
+terraform plan
+```
+
+Create the Azure resources:
+
+```bash
+terraform apply
+```
+
+After successful provisioning, Terraform provides the public and private IP addresses of the virtual machines.
+
+### 3. Configure the virtual machines using Ansible
+
+Navigate to the Ansible directory:
+
+```bash
+cd ../ansible
+```
+
+Make sure the inventory contains the correct VM addresses and that your SSH key is available.
+
+Start the SSH agent and add your private key:
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_rsa
+```
+
+The Ansible Vault files contain encrypted configuration and credentials. Run playbooks with the Vault password prompt.
+
+For example:
+
+```bash
+ansible-playbook -i inventory.ini playbooks/setup-database.yml --ask-vault-pass
+```
+
+Configure the web server:
+
+```bash
+ansible-playbook -i inventory.ini playbooks/setup-web.yml --ask-vault-pass
+```
+
+The remaining playbooks handle MongoDB user configuration, database security, and frontend/backend deployment.
+
+### 4. Application deployment
+
+Ansible automates the application setup and deployment.
+
+**Backend:**
+- Installs and configures Node.js.
+- Deploys the Express application.
+- Configures the MongoDB connection.
+- Runs the backend using a systemd service.
+
+**Frontend:**
+- Builds the React application.
+- Deploys the production build to the web VM.
+- Configures Nginx to serve the frontend.
+- Configures Nginx to forward API requests to the backend.
+
+## Security Considerations
+
+Security was considered during infrastructure provisioning and application deployment.
+
+- MongoDB runs on a private VM without a public IP.
+- Database traffic is restricted through network security rules.
+- SSH access is restricted to an approved source IP.
+- MongoDB authentication is enabled.
+- Application credentials are managed using Ansible Vault.
+- Terraform state, Terraform variables, and plan files are excluded from Git.
+- The frontend and backend communicate through Nginx.
+
+**Important:** The encrypted Ansible Vault files can be committed, but never upload their decrypted contents, private SSH keys, passwords, or other secrets.
+
+## Deployment Verification
+
+After deployment, I verified the application by checking:
+
+- The React frontend loads through the Azure public IP.
+- The backend API responds successfully.
+- The backend establishes a connection with MongoDB.
+- Application data can be created and retrieved.
+- Image uploads work correctly.
+- Uploaded images remain accessible after restarting the backend service.
+
+The backend health endpoint returned:
 
 ```json
 {
-    "tripName": "Incredible India",
-    "startDateOfJourney": "2022-03-19",
-    "endDateOfJourney": "2022-03-27",
-    "nameOfHotels":"Hotel Namaste, Backpackers Club",
-    "placesVisited":"Delhi, Kolkata, Chennai, Mumbai",
-    "totalCost": 800000,
-    "tripType": "leisure",
-    "experience": "Lorem Ipsum, Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum,Lorem Ipsum, ",
-    "image": "https://t3.ftcdn.net/jpg/03/04/85/26/360_F_304852693_nSOn9KvUgafgvZ6wM0CNaULYUa7xXBkA.jpg",
-    "shortDescription":"India is a wonderful country with rich culture and good people.",
-    "featured": true
+  "status": "ok",
+  "db": "connected"
 }
 ```
 
+## Application
 
-For frontend, you need to create `.env` file and put the following content (remember to change it based on your requirements):
-```bash
-REACT_APP_BACKEND_URL=http://localhost:3001
-```
+The application was deployed successfully on Azure.
 
-## How to run BE
+**Application URL:** http://20.204.118.106
 
-Note: Make sure you have the .env file already added
-```bash
-cd backend
-npm install
-npm start        # or: npm run dev (auto-reload with nodemon)
-```
+*Note: This address is the public IP used during deployment. It may change if the Azure public IP resource is recreated.*
 
-## How to run FE
-Note: Make sure you have the .env file already added
-```bash
-cd frontend
-npm install
-npm start
-```
+## Future Improvements
 
-## API
+Some improvements I would like to implement next:
 
-| Method | Path          | Description |
-|--------|---------------|-------------|
-| GET    | `/trip`       | List trips (featured first, newest first). Optional `?featured=true\|false`. The `experience` text is left out of the list. |
-| GET    | `/trip/:id`   | Get one trip. `400` for a malformed id, `404` if it does not exist. |
-| POST   | `/trip`       | Create a trip. Send JSON, or `multipart/form-data` with an optional `image` file. Returns `201` with `{ message, trip }`. |
-| GET    | `/uploads/:file` | Uploaded images. |
-| GET    | `/health`     | `200` when the API and database are up, `503` otherwise. |
+- Configure HTTPS using an SSL certificate.
+- Set up a remote Terraform backend for state management.
+- Implement a complete CI/CD pipeline.
+- Add application monitoring and centralized logging.
+- Configure automated database backups.
 
-Errors are always JSON: `{ "error": "message", "details": { "field": "reason" } }`.
+## What I Learned
 
-Example upload:
+Through this project, I got practical experience with:
 
-```bash
-curl -F tripName="Kyoto" -F startDateOfJourney=2024-11-02 -F endDateOfJourney=2024-11-09 \
-     -F shortDescription="Temples and maple leaves" -F tripType=backpacking \
-     -F image=@photo.jpg http://localhost:3001/trip
-```
+- Provisioning Azure infrastructure using Terraform.
+- Managing multiple Linux VMs using Ansible.
+- Deploying a full-stack MERN application.
+- Configuring private networking and network security rules.
+- Securing MongoDB with authentication.
+- Managing application configuration and secrets.
+- Troubleshooting deployment and application connectivity issues.
 
-### Upload rules
-- JPEG, PNG, GIF or WEBP only (SVG is rejected). The real file signature is checked, not only the extension/MIME type.
-- Max size `MAX_UPLOAD_MB` (default 5 MB), one file per request.
-- Files get a random name and are served with `X-Content-Type-Options: nosniff`.
+## Author
 
-### Security measures
-- `helmet` security headers, CORS limited to `CORS_ORIGIN`, rate limiting (stricter on `POST /trip`), 100kb JSON body limit.
-- Input allow-listing and validation (lengths, dates, trip type, cost, http(s)-only image links); NoSQL query sanitising.
-- No internal error details are leaked to clients.
-- Frontend nginx sends CSP, `X-Frame-Options`, `nosniff` and `Referrer-Policy` headers.
+**Yuvesh Bajpai**
 
-## Docker
+GitHub: https://github.com/yuveshbajpai
 
-```bash
-# Backend (uploads are kept in a volume)
-docker build -t travelmemory-be ./backend
-docker run -p 3001:3001 -e MONGO_URI=... -e CORS_ORIGIN=http://localhost -v tm-uploads:/app/uploads travelmemory-be
+LinkedIn: https://linkedin.com/in/yuvesh-bajpai-46b572221
 
-# Frontend (the backend URL is baked in at build time)
-docker build -t travelmemory-fe --build-arg REACT_APP_BACKEND_URL=http://localhost:3001 ./frontend
-docker run -p 80:80 travelmemory-fe
-```
+---
+
+This project was built as a hands-on exercise to understand how infrastructure automation and configuration management work together when deploying a real application on the cloud.
