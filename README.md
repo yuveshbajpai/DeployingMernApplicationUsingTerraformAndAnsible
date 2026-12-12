@@ -247,14 +247,6 @@ Through this project, I got practical experience with:
 - Managing application configuration and secrets.
 - Troubleshooting deployment and application connectivity issues.
 
-## Author
-
-**Yuvesh Bajpai**
-
-GitHub: https://github.com/yuveshbajpai
-
-LinkedIn: https://linkedin.com/in/yuvesh-bajpai-46b572221
-
 ---
 
 This project was built as a hands-on exercise to understand how infrastructure automation and configuration management work together when deploying a real application on the cloud.
