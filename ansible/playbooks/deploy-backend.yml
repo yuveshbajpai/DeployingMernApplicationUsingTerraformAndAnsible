@@ -1,0 +1,96 @@
+
+---
+- name: Deploy TravelMemory Express Backend
+  hosts: web
+  become: true
+
+  vars:
+    app_directory: /opt/travelmemory
+    backend_directory: /opt/travelmemory/backend
+    upload_directory: /var/www/travelmemory/shared/uploads
+
+  tasks:
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ app_directory }}"
+        state: directory
+        owner: azureadmin
+        group: azureadmin
+        mode: '0755'
+
+    - name: Clone TravelMemory application repository
+      ansible.builtin.git:
+        repo: https://github.com/yuveshbajpai/DeployingMernApplicationUsingTerraformAndAnsible.git
+        dest: "{{ app_directory }}"
+        version: HEAD
+        update: true
+      become_user: azureadmin
+
+    - name: Install backend production dependencies
+      ansible.builtin.command: npm ci --omit=dev
+      args:
+        chdir: "{{ backend_directory }}"
+      become_user: azureadmin
+
+    - name: Create persistent uploads directory
+      ansible.builtin.file:
+        path: "{{ upload_directory }}"
+        state: directory
+        owner: azureadmin
+        group: azureadmin
+        mode: '0755'
+
+    - name: Configure backend environment
+      ansible.builtin.copy:
+        dest: "{{ backend_directory }}/.env"
+        owner: azureadmin
+        group: azureadmin
+        mode: '0600'
+        content: |
+          NODE_ENV=production
+          PORT=3001
+          MONGO_URI=mongodb://{{ mongo_app_username }}:{{ mongo_app_password | urlencode }}@10.0.2.4:27017/travelmemory?authSource=travelmemory
+          CORS_ORIGIN=http://20.204.118.106
+          UPLOAD_DIR={{ upload_directory }}
+          MAX_UPLOAD_MB=5
+          TRUST_PROXY=1
+      no_log: true
+
+    - name: Create backend systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/travelmemory-api.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=TravelMemory Express API
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=azureadmin
+          WorkingDirectory={{ backend_directory }}
+          ExecStart=/usr/bin/node index.js
+          Restart=always
+          RestartSec=5
+          Environment=NODE_ENV=production
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart TravelMemory API
+
+    - name: Enable and start TravelMemory API
+      ansible.builtin.systemd:
+        name: travelmemory-api
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Restart TravelMemory API
+      ansible.builtin.systemd:
+        name: travelmemory-api
+        state: restarted
+        daemon_reload: true

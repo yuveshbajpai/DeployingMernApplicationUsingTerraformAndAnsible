@@ -1,0 +1,43 @@
+
+---
+- name: Configure MongoDB users
+  hosts: database
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create MongoDB administrator and application users
+      ansible.builtin.shell: |
+        mongosh --quiet admin <<'MONGO'
+        const adminUser = {{ mongo_root_username | to_json }};
+        const adminPassword = {{ mongo_root_password | to_json }};
+        const appUser = {{ mongo_app_username | to_json }};
+        const appPassword = {{ mongo_app_password | to_json }};
+
+        const adminDB = db.getSiblingDB("admin");
+
+        if (!adminDB.getUser(adminUser)) {
+          adminDB.createUser({
+            user: adminUser,
+            pwd: adminPassword,
+            roles: [{ role: "root", db: "admin" }]
+          });
+        }
+
+        const appDB = db.getSiblingDB("travelmemory");
+
+        if (!appDB.getUser(appUser)) {
+          appDB.createUser({
+            user: appUser,
+            pwd: appPassword,
+            roles: [{ role: "readWrite", db: "travelmemory" }]
+          });
+        }
+
+        print("MongoDB users configured successfully.");
+        MONGO
+      args:
+        executable: /bin/bash
+      register: mongodb_user_setup
+      changed_when: "'MongoDB users configured successfully.' in mongodb_user_setup.stdout"
+      no_log: true
